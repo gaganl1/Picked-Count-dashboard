@@ -512,6 +512,7 @@ var state = {
   allRows: [],
   activeTab: 'tab-overview',
   filteredBreakdown: [],
+  exportRows: [],
   filteredZone: [],
   filteredGM: [],
   filteredMH: {},
@@ -631,7 +632,7 @@ async function loadAllData() {
         .then(csv => {
           var parsed = Papa.parse(csv, { header:true, dynamicTyping:true, skipEmptyLines:true });
           return parsed.data.map(r => {
-            var dt = toDateStr(getColValue(r, ['date']));
+            var dt = toDateStr(getColValue(r, ['date', 'picked_date']));
             var gm = String(getColValue(r, ['gm']) || '').trim();
             var zn = String(getColValue(r, ['zone']) || '').trim();
             var mh = String(getColValue(r, ['mh_name', 'mh_hub', 'mh']) || '').trim();
@@ -771,7 +772,7 @@ function applyFiltersAndRender() {
   var mhubSet  = state.selections.mubs.length   ? new Set(state.selections.mubs)   : null;
   var stackSet = state.selections.stacks.length ? new Set(state.selections.stacks) : null;
 
-  var trendMap = {}, breakdownMap = {}, stackTotals = {}, zoneMap = {}, gmMap = {}, mhMap = {};
+  var trendMap = {}, breakdownMap = {}, exportMap = {}, stackTotals = {}, zoneMap = {}, gmMap = {}, mhMap = {};
   var overviewTotals = { Past:0, Present:0, Future:0, Total:0, Matched:0 };
   var mhTotals       = { Past:0, Present:0, Future:0, Total:0, Matched:0 };
 
@@ -798,6 +799,10 @@ function applyFiltersAndRender() {
       var bk = gm+'||'+zone+'||'+phName+'||'+stack;
       if (!breakdownMap[bk]) breakdownMap[bk] = {gm,zone,name:phName,stack,Past:0,Present:0,Future:0};
       breakdownMap[bk][flag] = (breakdownMap[bk][flag]||0) + count;
+
+      var ek = date+'||'+gm+'||'+zone+'||'+phName+'||'+stack;
+      if (!exportMap[ek]) exportMap[ek] = {date:date,gm,zone,name:phName,stack,Past:0,Present:0,Future:0};
+      exportMap[ek][flag] = (exportMap[ek][flag]||0) + count;
 
       if (!zoneMap[zone]) zoneMap[zone] = {zone,Past:0,Present:0,Future:0};
       zoneMap[zone][flag] = (zoneMap[zone][flag]||0) + count;
@@ -837,6 +842,10 @@ function applyFiltersAndRender() {
     b.total = b.Past + b.Present + b.Future; return b;
   });
 
+  var exportList = Object.values(exportMap).map(b => {
+    b.total = b.Past + b.Present + b.Future; return b;
+  }).sort((a, b) => a.date.localeCompare(b.date) || (b.total - a.total));
+
   var zoneBreakdown = Object.values(zoneMap).map(b => {
     b.total = b.Past + b.Present + b.Future; return b;
   });
@@ -853,6 +862,7 @@ function applyFiltersAndRender() {
   renderStackDonut(stackBreakdown);
 
   state.filteredBreakdown = breakdown;
+  state.exportRows        = exportList;
   state.filteredZone      = zoneBreakdown;
   state.filteredGM        = gmBreakdown;
   state.filteredMH        = mhMap;
@@ -1134,11 +1144,18 @@ function renderTable() {
 }
 
 function exportCsv() {
-  if (!state.filteredBreakdown || !state.filteredBreakdown.length) { toast('Nothing to export','error'); return; }
-  var hdr = ['GM','Zone','PH Name','Stack','Past','Past%','Present','Present%','Future','Future%','Total'];
+  if (!state.exportRows || !state.exportRows.length) { toast('Nothing to export','error'); return; }
+  var q = (state.search.breakdown || '').toLowerCase();
+  var rowsToExport = q
+    ? state.exportRows.filter(r => (r.date+' '+r.gm+' '+r.zone+' '+r.name+' '+r.stack).toLowerCase().includes(q))
+    : state.exportRows;
+
+  if (!rowsToExport.length) { toast('Nothing to export','error'); return; }
+
+  var hdr = ['Picked Date','GM','Zone','PH Name','Stack','Past','Past%','Present','Present%','Future','Future%','Total'];
   var lines = [hdr.join(',')];
-  state.filteredBreakdown.forEach(r => {
-    lines.push([r.gm,r.zone,r.name,r.stack,
+  rowsToExport.forEach(r => {
+    lines.push([r.date,r.gm,r.zone,r.name,r.stack,
       r.Past, pct(r.Past,r.total),
       r.Present, pct(r.Present,r.total),
       r.Future, pct(r.Future,r.total), r.total
