@@ -543,6 +543,10 @@ function isInvalidValue(val) {
   return s === '' || s === 'na' || s === 'n/a' || s === 'null' || s === 'undefined' || s === 'none' || s === '#n/a';
 }
 
+// Rows whose Motherhub is #N/A / blank / NA are kept and grouped under this label
+var NA_MH = '#N/A (No MH)';
+function mhLabel(v) { return isInvalidValue(v) ? NA_MH : v; }
+
 function toDateStr(v) {
   if (!v) return '';
   if (v instanceof Date) return v.toISOString().slice(0,10);
@@ -673,7 +677,7 @@ function buildFilterOptions() {
     var ph = r[7];
     var mh = r[3];
     if (!isInvalidValue(ph)) names.add(ph);
-    if (!isInvalidValue(mh)) mubs.add(mh);
+    mubs.add(mhLabel(mh));
 
     var d = r[0];
     if (d) {
@@ -813,18 +817,19 @@ function applyFiltersAndRender() {
       stackTotals[stack] = (stackTotals[stack]||0) + count;
     }
 
-    // MH Landing Tab Calculations
-    if (!isInvalidValue(mh) && (!mhubSet || mhubSet.has(mh))) {
+    // MH Landing Tab Calculations (invalid / #N/A MH grouped under NA_MH)
+    var mhKey = mhLabel(mh);
+    if (!mhubSet || mhubSet.has(mhKey)) {
       mhTotals.Matched++;
       if (mhTotals[flag] !== undefined) mhTotals[flag] += count;
 
       var phName = isInvalidValue(ph) ? 'Direct / Unknown PH' : ph;
 
-      if (!mhMap[mh]) mhMap[mh] = { Past:0, Present:0, Future:0, phs:{} };
-      mhMap[mh][flag] = (mhMap[mh][flag]||0) + count;
-      
-      if (!mhMap[mh].phs[phName]) mhMap[mh].phs[phName] = { Past:0, Present:0, Future:0 };
-      mhMap[mh].phs[phName][flag] = (mhMap[mh].phs[phName][flag]||0) + count;
+      if (!mhMap[mhKey]) mhMap[mhKey] = { Past:0, Present:0, Future:0, phs:{} };
+      mhMap[mhKey][flag] = (mhMap[mhKey][flag]||0) + count;
+
+      if (!mhMap[mhKey].phs[phName]) mhMap[mhKey].phs[phName] = { Past:0, Present:0, Future:0 };
+      mhMap[mhKey].phs[phName][flag] = (mhMap[mhKey].phs[phName][flag]||0) + count;
     }
   });
 
@@ -1014,7 +1019,7 @@ function renderMHTable() {
   });
 
   if (!mhNames.length) {
-    tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state">No valid Motherhub data found.</div></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state">No Motherhub data found.</div></td></tr>';
     return;
   }
 
