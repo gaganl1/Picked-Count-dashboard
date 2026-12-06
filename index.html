@@ -677,7 +677,7 @@ function buildFilterOptions() {
     var ph = r[7];
     var mh = r[3];
     if (!isInvalidValue(ph)) names.add(ph);
-    mubs.add(mhLabel(mh));
+    if (!isInvalidValue(mh)) mubs.add(mh);
 
     var d = r[0];
     if (d) {
@@ -817,9 +817,9 @@ function applyFiltersAndRender() {
       stackTotals[stack] = (stackTotals[stack]||0) + count;
     }
 
-    // MH Landing Tab Calculations (invalid / #N/A MH grouped under NA_MH)
-    var mhKey = mhLabel(mh);
-    if (!mhubSet || mhubSet.has(mhKey)) {
+        // MH Landing Tab: skip blank / NA / #N/A MH
+    var mhKey = mh;
+    if (!isInvalidValue(mh) && (!mhubSet || mhubSet.has(mhKey))) {
       mhTotals.Matched++;
       if (mhTotals[flag] !== undefined) mhTotals[flag] += count;
 
